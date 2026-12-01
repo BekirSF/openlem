@@ -1,0 +1,27 @@
+{
+  "description": "Invented two-layer slope: flat ground, a 1:1 face, a flat crest, and a water table below the toe. Units: metres, kPa, kN/m3, degrees. The modelled material zones do not overlap.",
+  "exterior": [[0, -10], [40, -10], [40, 10], [20, 10], [10, 0], [0, 0]],
+  "vertices": {
+    "1": [0, -10],
+    "2": [40, -10],
+    "3": [40, 5],
+    "4": [15, 5],
+    "5": [40, 10],
+    "6": [20, 10],
+    "7": [10, 0],
+    "8": [0, 0]
+  },
+  "cells": [
+    {"v": [1, 2, 3, 4, 7, 8], "mat": "clay"},
+    {"v": [4, 3, 5, 6], "mat": "sand"}
+  ],
+  "materials": {
+    "clay": {"c": 20.0, "phi": 22.0, "gamma": 19.0},
+    "sand": {"c": 0.0, "phi": 32.0, "gamma": 18.0}
+  },
+  "slope_face": [[0, 0], [10, 0], [20, 10], [40, 10]],
+  "water_table": [[0, -1], [10, -1], [40, 1]],
+  "kh": 0.0,
+  "kv": 0.0,
+  "gamma_w": 9.81
+}

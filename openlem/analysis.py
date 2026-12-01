@@ -2,8 +2,8 @@
 import math
 from collections import namedtuple
 
-import numpy as np
-
+from ._checks import finite_float, positive_int
+from .model import check_surface
 from .solvers import ALL_METHODS, solve
 
 Prepared = namedtuple("Prepared", "slices O xL xR ground_theta base")
@@ -43,6 +43,8 @@ def prepare(slope, surface, n, extra_breaks=("material", "polyline")):
         Number of slices of equal width.  Extra boundaries are added at material
         interfaces and at the vertices of a polyline surface.
     """
+    surface = check_surface(surface)
+    n = positive_int(n, "number of slices")
     if surface["type"] == "circle":
         xc, yc, r = surface["xc"], surface["yc"], surface["r"]
         xL, xR = slope.circle_entry_exit(xc, yc, r)
@@ -50,7 +52,7 @@ def prepare(slope, surface, n, extra_breaks=("material", "polyline")):
         O = (xc, yc)
     else:
         pts = surface["pts"]
-        xL, xR = pts[0][0], pts[-1][0]
+        xL, xR = float(pts[0][0]), float(pts[-1][0])
         base = slope.base_polyline(pts)
         O = circle_through(pts[0], min(pts, key=lambda p: p[1]), pts[-1])
     slices = slope.build_slices(base, xL, xR, n, extra_breaks=extra_breaks, poly_pts=surface.get("pts"))
@@ -92,6 +94,9 @@ def analyse(slope, surface, n, methods=ALL_METHODS, extra_breaks=("material", "p
     """
     prep = prepare(slope, surface, n, extra_breaks)
     ref = reference_value(prep)
+    methods = tuple(methods)
+    if not methods:
+        raise ValueError("methods: expected at least one method name")
     out = {}
     for m in methods:
         try:
@@ -111,7 +116,18 @@ def richardson(F1, F2, n1, n2):
 
     ``F_inf = F2 + (F2 - F1) / (q**2 - 1)`` with ``q = n2 / n1``.  The error of a fixed
     circle falls to about a quarter each time the number of slices doubles.
+
+    Both slice counts must be positive integers with ``n2 > n1`` and both factors of
+    safety finite: equal counts divide by zero and a decreasing pair silently
+    extrapolates in the wrong direction, so either raises ``ValueError``.
     """
+    n1 = positive_int(n1, "n1")
+    n2 = positive_int(n2, "n2")
+    if n2 <= n1:
+        raise ValueError(f"richardson: the second slice count must be larger than the first, "
+                         f"got n1={n1} and n2={n2}")
+    F1 = finite_float(F1, "F1")
+    F2 = finite_float(F2, "F2")
     q = n2 / n1
     return F2 + (F2 - F1) / (q * q - 1.0)
 
@@ -122,14 +138,27 @@ def slice_sweep(slope, surface, ns=(5, 10, 15, 20, 30, 50, 100, 200, 500, 1000),
 
     Returns a dictionary with ``n`` (list), ``F`` (``{method: [F, ...]}``), ``converged``
     (``{method: F at reference_n slices}``) and ``error_percent``
-    (``{method: [100 (F - F_ref) / F_ref, ...]}``).
+    (``{method: [100 (F - F_ref) / F_ref, ...]}``).  An entry of ``error_percent`` is NaN
+    where the reference value is missing, so a method that failed at ``reference_n``
+    slices does not turn the whole sweep into an exception.
     """
+    ns = [positive_int(n, "n") for n in ns]
+    if not ns:
+        raise ValueError("ns: expected at least one number of slices")
+    reference_n = positive_int(reference_n, "reference_n")
+    methods = tuple(methods)
+    if not methods:
+        raise ValueError("methods: expected at least one method name")
     result = {"n": list(ns), "F": {m: [] for m in methods}}
     for n in ns:
         r = analyse(slope, surface, n, methods)
         for m in methods:
             result["F"][m].append(r[m])
     ref = analyse(slope, surface, reference_n, methods)
+    result["reference_n"] = reference_n
     result["converged"] = {m: ref[m] for m in methods}
-    result["error_percent"] = {m: [100.0 * (f - ref[m]) / ref[m] for f in result["F"][m]] for m in methods}
+    result["error_percent"] = {
+        m: [100.0 * (f - ref[m]) / ref[m] if (ref[m] and math.isfinite(ref[m])) else float("nan")
+            for f in result["F"][m]]
+        for m in methods}
     return result

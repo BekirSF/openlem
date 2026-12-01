@@ -275,7 +275,8 @@ def interslice_function(method, slices, xL, xR, ground_theta):
         return 1.0, np.array([math.tan(s["theta_face"]) for s in slices])
     if method == "LK":
         return 1.0, np.array([math.tan(0.5 * (s["theta_face"] + s["alpha_face"])) for s in slices])
-    raise ValueError(method)
+    raise ValueError(f"the method {method!r} does not have a prescribed interslice function; "
+                     f"expected one of Bishop, Janbu, Corps, Corps2, LK")
 
 
 def solve(slices, method, O=None, xL=None, xR=None, ground_theta=0.0, ref=None):
@@ -300,9 +301,14 @@ def solve(slices, method, O=None, xL=None, xR=None, ground_theta=0.0, ref=None):
     -------
     float, or ``(F, lambda)`` for Spencer and GLE.
     """
+    if not slices:
+        raise ValueError("solve: no slices; the slip surface encloses no sliding mass")
     kh = slices[0].get("kh", 0.0)
     kv = slices[0].get("kv", 0.0)
     n = len(slices)
+    if O is None and method in ("OMS", "Bishop", "Spencer", "GLE"):
+        raise ValueError(f"method {method!r} needs the moment centre O (the centre of the "
+                         f"circle, for a polyline the circle through entry, lowest point and exit)")
     if method == "OMS":
         num = den = 0.0
         xo, yo = O
@@ -314,6 +320,10 @@ def solve(slices, method, O=None, xL=None, xR=None, ground_theta=0.0, ref=None):
             for (fx, fy), (px, py) in [((0.0, -Wt), (s["cx"], s["cy"])), ((-kh * W, 0.0), (s["cx"], s["cy"])),
                                        ((s["Ph"], -s["Pv"]), (s["xm"], s["ytm"]))]:
                 den += (px - xo) * fy - (py - yo) * fx
+        if abs(den) == 0.0:
+            raise ValueError("OMS: the weight of the slices has no moment about the moment "
+                             f"centre ({xo:g}, {yo:g}), so the driving moment is zero and F is "
+                             "undefined (check the centre of the circle)")
         return float(num / abs(den))
     if method == "OMS_orig":
         if kh or kv or any(s["Pv"] or s["Ph"] for s in slices):
@@ -323,6 +333,9 @@ def solve(slices, method, O=None, xL=None, xR=None, ground_theta=0.0, ref=None):
             Np = s["W"] * math.cos(s["alpha"]) - s["u"] * s["l"]
             num += s["c"] * s["l"] + Np * math.tan(s["phi"])
             den += s["W"] * math.sin(s["alpha"])
+        if abs(den) == 0.0:
+            raise ValueError("OMS_orig: the weight of the slices has no component along the base, "
+                             "so the driving force is zero and F is undefined")
         return float(num / abs(den))
     if method in ("Bishop", "Janbu", "Corps", "Corps2", "LK"):
         lam, fvals = interslice_function(method, slices, xL, xR, ground_theta)
@@ -359,4 +372,4 @@ def solve(slices, method, O=None, xL=None, xR=None, ground_theta=0.0, ref=None):
             fvals = np.sin(math.pi * (xr - xL) / (xR - xL))
             fvals[-1] = 0.0
         return _spencer_gle(slices, fvals, kh, kv, O, ref)
-    raise ValueError(f"unknown method {method!r}")
+    raise ValueError(f"unknown method {method!r}; choose from {', '.join(ALL_METHODS)} or 'OMS_orig'")

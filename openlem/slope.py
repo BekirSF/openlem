@@ -27,6 +27,8 @@ import numpy as np
 from scipy.optimize import brentq
 from shapely.geometry import LineString, Point, Polygon
 
+from ._checks import positive_int
+
 GAMMA_W = 9.81
 
 
@@ -75,11 +77,21 @@ class Slope:
     def __init__(self, rec, kh=None, kv=None, water_table="record", ru=None, gamma_w=None,
                  base_material="above"):
         self.rec = rec
+        face = rec["slope_face"]
+        if len(face) < 2:
+            raise ValueError(f"slope_face: needs at least two ground points, got {len(face)}")
+        for i in range(len(face) - 1):
+            if float(face[i + 1][0]) <= float(face[i][0]):
+                raise ValueError(f"slope_face: x must increase from left to right, but "
+                                 f"x={face[i][0]} is followed by x={face[i + 1][0]} "
+                                 f"(ground points {i} and {i + 1})")
         self.ext = Polygon(rec["exterior"])
         if not self.ext.is_valid:
             self.ext = self.ext.buffer(0)
         self.mats = rec["materials"]
         verts = {int(k): tuple(v) for k, v in rec["vertices"].items()}
+        if not rec["cells"]:
+            raise ValueError("the model has no material cells, so no soil carries weight")
         self.cells = [(Polygon([verts[i] for i in c["v"]]), c["mat"]) for c in rec["cells"]]
         self.face = LineString(rec["slope_face"])
         self.top_x = np.array([p[0] for p in rec["slope_face"]], dtype=float)
@@ -89,6 +101,8 @@ class Slope:
         self.ru = ru
         self.gamma_w = gamma_w if gamma_w is not None else rec.get("gamma_w", GAMMA_W)
         self.base_material = base_material
+        # tolerance for "the slip surface lies above the ground": floating point noise only
+        self._above_tol = 1e-9 * max(1.0, float(self.top_x[-1] - self.top_x[0]))
         self.set_water_table(rec.get("water_table") if water_table == "record" else water_table)
         gs = {self.mats[m]["gamma"] for _, m in self.cells}
         self._homogeneous = next(iter(gs)) if len(gs) == 1 else None
@@ -96,14 +110,23 @@ class Slope:
     # ---- water ------------------------------------------------------------
     def set_water_table(self, polyline):
         """Set the water table (list of (x, y)) or remove it with ``None``."""
-        self.wt = [tuple(p) for p in polyline] if polyline else None
-        if self.wt:
-            top = {}
-            for x, y in self.wt:           # a vertical segment keeps its highest point
-                top[x] = max(top.get(x, -1e9), y)
-            xs = sorted(top)
-            self.wt_x = np.array(xs, dtype=float)
-            self.wt_y = np.array([top[x] for x in xs], dtype=float)
+        if polyline is None:
+            self.wt = None
+            return
+        pts = [(float(p[0]), float(p[1])) for p in polyline]
+        if len(pts) < 2:
+            raise ValueError(f"water_table: needs at least two points, got {len(pts)}")
+        for i in range(len(pts) - 1):
+            if pts[i + 1][0] < pts[i][0]:
+                raise ValueError(f"water_table: x must not decrease, but x={pts[i][0]:g} is "
+                                 f"followed by x={pts[i + 1][0]:g}")
+        self.wt = pts
+        top = {}
+        for x, y in self.wt:           # a vertical segment keeps its highest point
+            top[x] = max(top.get(x, -1e9), y)
+        xs = sorted(top)
+        self.wt_x = np.array(xs, dtype=float)
+        self.wt_y = np.array([top[x] for x in xs], dtype=float)
 
     def ytop(self, x):
         """Ground surface elevation at x."""
@@ -158,6 +181,12 @@ class Slope:
     # ---- slip surfaces ----------------------------------------------------
     def circle_entry_exit(self, xc, yc, r):
         """Intersections ``(xL, xR)`` of a circle with the ground surface."""
+        for value, name in ((xc, "the centre x"), (yc, "the centre y"), (r, "the radius")):
+            if isinstance(value, bool) or not math.isfinite(float(value)):
+                raise ValueError(f"circle: {name} must be a finite number, got {value!r}")
+        if float(r) <= 0.0:
+            raise ValueError(f"circle: the radius must be > 0, got {r!r}")
+        xc, yc, r = float(xc), float(yc), float(r)
         pts = []
         for i in range(len(self.top_x) - 1):
             x1, y1, x2, y2 = self.top_x[i], self.top_y[i], self.top_x[i + 1], self.top_y[i + 1]
@@ -173,9 +202,11 @@ class Slope:
                 t = (-b + sign * math.sqrt(disc)) / (2 * a)
                 if -1e-9 <= t <= 1 + 1e-9:
                     pts.append(x1 + t * dx)
-        pts = sorted(set(round(p, 9) for p in pts))
+        pts = sorted(set(round(float(p), 9) for p in pts))
         if len(pts) < 2:
-            raise ValueError("circle does not cut the surface twice")
+            raise ValueError(f"circle ({xc:g}, {yc:g}) r {r:g} does not cut the ground surface "
+                             f"twice, so it is not a slip surface (it has to start and end on "
+                             f"the ground, x {self.top_x[0]:g}..{self.top_x[-1]:g})")
         return pts[0], pts[-1]
 
     @staticmethod
@@ -246,7 +277,13 @@ class Slope:
         Extra boundaries are added where ``extra_breaks`` asks for them (see
         :meth:`base_breaks`), so the final number of slices can be larger than ``n``.
         Returns a list of dictionaries, one per slice, from the toe (left) to the crest.
+
+        Raises ``ValueError`` when the number of slices is not a positive integer or when
+        the slip surface runs above the ground, where the sliding mass would be empty.
         """
+        n = positive_int(n, "number of slices")
+        if xR <= xL:
+            raise ValueError(f"the slip surface has no width: entry x={xL:g}, exit x={xR:g}")
         xs = list(np.linspace(xL, xR, n + 1))
         if extra_breaks:
             xs += self.base_breaks(base_fn, xL, xR, extra_breaks, poly_pts)
@@ -260,6 +297,12 @@ class Slope:
             l = b / math.cos(alpha)
             xm = 0.5 * (x1 + x2)
             ybm = base_fn(xm)                          # point on the true surface
+            ytm = float(self.ytop(xm))
+            if ybm > ytm + self._above_tol:
+                raise ValueError(
+                    f"the slip surface lies above the ground at x={xm:.6g} "
+                    f"(surface y={ybm:.6g}, ground y={ytm:.6g}); the sliding mass is empty "
+                    f"there, so the surface is not a mechanism")
             W, (cx, cy) = self.slice_weight(x1, x2, yb1, yb2)
             # pore pressure at the base midpoint
             u = 0.0
@@ -269,7 +312,6 @@ class Slope:
                 u = max(self.gamma_w * (self.ywater(xm) - ybm), 0.0)
             # ponded water: the water table is above the ground, pressure acts normal to the ground
             Pv = Ph = 0.0
-            ytm = float(self.ytop(xm))
             if self.wt and self.ru is None:
                 d1 = max(self.ywater(x1) - self.ytop(x1), 0.0)
                 d2 = max(self.ywater(x2) - self.ytop(x2), 0.0)
