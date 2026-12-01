@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use OpenLEM in your work, please cite it as below."
+title: "OpenLEM: two-dimensional limit-equilibrium slope stability by the methods of slices"
+version: 1.0.0
+type: software
+license: MIT
+authors:
+  - family-names: "Fırıncıoğlu"
+    given-names: "Bekir Salih"
+    orcid: "https://orcid.org/0000-0002-8679-9313"
+    affiliation: "Near East University"
+repository-code: "https://github.com/BekirSF/openlem"
