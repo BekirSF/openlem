@@ -9,7 +9,7 @@ description = "Open two-dimensional limit-equilibrium slope stability analysis b
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
-authors = [{ name = "Bekir Salih Fırıncıoğlu" }]
+authors = [{ name = "Bekir Salih Firincioglu" }]
 keywords = ["slope stability", "limit equilibrium", "method of slices", "geotechnical engineering"]
 classifiers = [
     "Programming Language :: Python :: 3",

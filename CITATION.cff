@@ -5,8 +5,8 @@ version: 1.0.0
 type: software
 license: MIT
 authors:
-  - family-names: "Fırıncıoğlu"
+  - family-names: "Firincioglu"
     given-names: "Bekir Salih"
     orcid: "https://orcid.org/0000-0002-8679-9313"
     affiliation: "Near East University"
-repository-code: "https://github.com/BekirSF/openlem"
+# doi: "[Zenodo DOI]"   # add the Zenodo DOI after the first release

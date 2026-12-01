@@ -2,7 +2,7 @@
 
 OpenLEM is a small Python library for two-dimensional limit-equilibrium slope stability analysis by the methods of slices.
 
-Author: Bekir Salih Fırıncıoğlu (ORCID 0000-0002-8679-9313).
+Author: Bekir Salih Firincioglu (ORCID 0000-0002-8679-9313).
 
 ## What it does
 
@@ -80,10 +80,10 @@ OpenLEM is a research code and not a replacement for a checked commercial design
 
 If you use OpenLEM in published work, please cite the software.
 
-Fırıncıoğlu, B.S. (2026). OpenLEM (version 1.0.0) [Software]. https://github.com/BekirSF/openlem
+Firincioglu, B.S. (2026). OpenLEM (version 1.0.0) [Software]. Zenodo. [Zenodo DOI]
 
 The file `CITATION.cff` can be used by GitHub and reference managers.
 
 ## Licence
 
-MIT. See the file `LICENSE`. Copyright (c) 2026 Bekir Salih Fırıncıoğlu.
+MIT. See the file `LICENSE`. Copyright (c) 2026 Bekir Salih Firincioglu.
