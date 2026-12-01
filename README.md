@@ -43,6 +43,8 @@ pip install .
 
 The dependencies are numpy, scipy and shapely, and they are installed automatically. To run the tests, use `pip install ".[test]"` and then `pytest`.
 
+Installing the package also installs the `openlem` command; `python -m openlem` runs the same command from a checkout without installing anything.
+
 ## Quick start
 
 ```python
@@ -63,6 +65,47 @@ print(openlem.optimise_circle(slope, "Bishop", 20, (xc, yc, R)))
 
 The complete script is `examples/quick_start.py`. For layered soils, build the slope from a dictionary with the keys described in `openlem/slope.py` (outer polygon, materials, material zones, ground surface, water table, `kh`, `kv`). A surface is either `{"type": "circle", "xc": ..., "yc": ..., "r": ...}` or `{"type": "poly", "pts": [(x, y), ...]}`.
 
+## Command line
+
+`examples/example_model.json` is a two-layer slope with a water table, and every command below runs on it:
+
+```
+openlem info examples/example_model.json
+openlem check examples/example_model.json
+openlem analyse examples/example_model.json --circle 12,24,20 --n 30
+openlem analyse examples/example_model.json --poly "4,0 14,-4 24,9" --methods Bishop,Spencer
+openlem search examples/example_model.json --grid-x 5:25:5 --grid-y 15:35:5 --radii 6 --refine
+openlem extrapolate examples/example_model.json --circle 12,24,20 --n1 20 --n2 40
+openlem sweep examples/example_model.json --circle 12,24,20 --slices "10 20 40" --reference-n 80
+openlem methods
+```
+
+The output is a table, or one JSON object with `--json` (a factor of safety that a method could not find is written as `null`). The exit status is 0 on success, 2 for a model, surface or option that does not validate, and 1 when a method failed to solve. `openlem info` prints the materials and the extent of the model, and `openlem check` reports every problem it finds in a model:
+
+```
+$ openlem check broken.json
+broken.json: invalid slope model (2 problems):
+  - materials['soil'].phi: must be <= 90.0, got 120.0
+  - slope_face[2]: x=30 is followed by x=20 (x must increase from left to right)
+```
+
+## Slope models as JSON
+
+A model file is the slope record itself: `exterior` (outer polygon), `materials`, `vertices` and `cells` (the material zones), `slope_face` (the ground surface, from left to right), and optionally `water_table`, `kh`, `kv` and `gamma_w`. `examples/example_model.json` is a complete example, and `openlem/slope.py` documents each key.
+
+Read a model in Python with `openlem.load_model`, which validates it and converts every coordinate to `float`:
+
+```python
+import openlem
+
+slope = openlem.load_model("examples/example_model.json")
+result = openlem.analyse(slope, {"type": "circle", "xc": 12.0, "yc": 24.0, "r": 20.0}, 30,
+                         methods=("Bishop", "Spencer", "GLE"))
+print(result["Bishop"], result["Spencer"])
+```
+
+`openlem.check_model(record)` does the same for a dictionary you built yourself, and raises `openlem.ModelError` listing every problem at once. The checks are what the analysis needs anyway: a polygon with area, materials with `c >= 0`, `0 <= phi <= 90` and `gamma > 0`, cells whose vertex numbers and material names exist, a ground surface whose x increases from left to right and stays inside the model, and a water table with at least two points. A slip surface is checked the same way with `openlem.check_surface` (a circle needs `r > 0`, a polyline at least two points with increasing x), and the analysis refuses a surface that runs above the ground, where the sliding mass would be empty.
+
 ## Package layout
 
 - `openlem/slope.py`: geometry, materials, water, slicing
@@ -70,6 +113,8 @@ The complete script is `examples/quick_start.py`. For layered soils, build the s
 - `openlem/analysis.py`: analysis of one slip surface, slice sweeps, Richardson extrapolation
 - `openlem/breakdown.py`: breakdown values and iteration schemes
 - `openlem/search.py`: critical surface searches
+- `openlem/model.py`: validation of models and slip surfaces, JSON input
+- `openlem/cli.py`: the `openlem` command
 - `openlem/data.py`: helper to build a homogeneous slope
 
 ## Limitations

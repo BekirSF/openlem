@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use OpenLEM in your work, please cite it as below."
 title: "OpenLEM: two-dimensional limit-equilibrium slope stability by the methods of slices"
-version: 1.0.0
+version: 1.1.0
 type: software
 license: MIT
 authors:
