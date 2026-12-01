@@ -29,7 +29,24 @@ from shapely.geometry import LineString, Point, Polygon
 
 GAMMA_W = 9.81
 
-_trapezoid = getattr(np, "trapezoid", None) or np.trapz
+
+def area_centroid(xs, yt, yb):
+    """Exact area and centroid ``(A, cx, cy)`` of the region between two piecewise linear lines
+    ``yt(x) >= yb(x)`` given at the common points ``xs`` (both lines linear between successive points)."""
+    xs = np.asarray(xs, float)
+    yt = np.asarray(yt, float)
+    yb = np.asarray(yb, float)
+    h = yt - yb
+    dx = np.diff(xs)
+    h1, h2 = h[:-1], h[1:]
+    a, b = xs[:-1], xs[1:]
+    area = float(np.sum(0.5 * (h1 + h2) * dx))
+    if area <= 0:
+        return area, float("nan"), float("nan")
+    cx = float(np.sum(dx / 6.0 * (h1 * (2 * a + b) + h2 * (a + 2 * b)))) / area
+    cy = float(np.sum(dx / 6.0 * ((yt[:-1] ** 2 + yt[:-1] * yt[1:] + yt[1:] ** 2)
+                                  - (yb[:-1] ** 2 + yb[:-1] * yb[1:] + yb[1:] ** 2)))) / area
+    return area, cx, cy
 
 
 class Slope:
@@ -111,16 +128,14 @@ class Slope:
         """Weight and centroid ``(W, (cx, cy))`` of a slice with straight base (x1, yb1)-(x2, yb2)."""
         mid = (0.5 * (x1 + x2), 0.5 * (yb1 + yb2))
         if self._homogeneous is not None:
-            # exact trapezoid integration with the ground vertices inserted
+            # exact integration with the ground vertices inserted: the top and the base are linear
+            # between successive points, so the area and both first moments are integrated exactly
             xs = np.concatenate(([x1], self.top_x[(self.top_x > x1) & (self.top_x < x2)], [x2]))
             yt = self.ytop(xs)
             yb = yb1 + (yb2 - yb1) * (xs - x1) / (x2 - x1)
-            h = yt - yb
-            area = _trapezoid(h, xs)
+            area, cx, cy = area_centroid(xs, yt, yb)
             if area <= 0:
                 return 0.0, mid
-            cx = _trapezoid(h * xs, xs) / area
-            cy = _trapezoid(0.5 * (yt + yb) * h, xs) / area
             return self._homogeneous * area, (float(cx), float(cy))
         xs = np.linspace(x1, x2, 9)
         poly = Polygon([(x, self.ytop(x)) for x in xs] + [(x2, yb2), (x1, yb1)])
